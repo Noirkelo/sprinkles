@@ -553,6 +553,7 @@ fn fragment(
         out.color = apply_pbr_lighting(pbr_input);
     }
 
+    out.color.a = particle_alpha;
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
 #ifndef PREMULTIPLY_ALPHA
     out.color.a = particle_alpha;
