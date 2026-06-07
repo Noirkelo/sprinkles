@@ -72,7 +72,7 @@ fn collect_example_entries() -> Vec<ExampleEntry> {
             let stem = path.file_stem()?.to_string_lossy().to_string();
             Some(ExampleEntry {
                 name: result.asset.name,
-                path: format!("~/.sprinkles/examples/{stem}.ron"),
+                path: path.to_string_lossy().to_string(),
                 dimension: result.asset.dimension,
                 thumbnail: example_thumbnail_path(&stem),
                 authors: result.asset.authors,

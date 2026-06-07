@@ -1,5 +1,7 @@
-use std::env;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+#[cfg(unix)]
+use std::{env, path::PathBuf};
 
 pub const MAX_DISPLAY_PATH_LEN: usize = 40;
 

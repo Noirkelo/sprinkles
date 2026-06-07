@@ -3,7 +3,7 @@ use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
 use bevy::prelude::*;
 use bevy_sprinkles::prelude::*;
 
-use crate::io::{EditorData, project_path, save_editor_data, working_dir};
+use crate::io::{EditorData, examples_dir, project_path, save_editor_data, working_dir};
 use crate::project::load_project_from_path;
 use crate::state::{DirtyState, EditorState, Inspectable, Inspecting};
 use crate::viewport::{
@@ -114,8 +114,7 @@ fn load_initial_project(
     let is_first_run = editor_data.cache.recent_projects.is_empty();
 
     if is_first_run {
-        let demo_file = "examples/3d-explosion.ron";
-        let demo_path = project_path(demo_file);
+        let demo_path = examples_dir().join("3d-explosion.ron");
         if demo_path.exists() {
             if let Ok(result) = load_project_from_path(&demo_path) {
                 let has_emitters = !result.asset.emitters.is_empty();
@@ -128,8 +127,6 @@ fn load_initial_project(
                     });
                 }
 
-                editor_data.cache.add_recent_project(demo_file.to_string());
-                save_editor_data(&editor_data);
                 return;
             }
         }

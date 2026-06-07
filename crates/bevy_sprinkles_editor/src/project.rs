@@ -49,7 +49,7 @@ pub struct SaveAsResult(pub Arc<Mutex<Option<PathBuf>>>);
 
 #[derive(Clone)]
 pub enum SaveResultStatus {
-    Success(String),
+    Success(PathBuf),
     SerializationError,
     WriteError(String),
     CreateError,
@@ -219,6 +219,15 @@ pub fn save_project_to_path(
 
     IoTaskPool::get()
         .spawn(async move {
+            if let Some(parent) = path.parent() {
+                if std::fs::create_dir_all(parent).is_err() {
+                    if let Ok(mut guard) = result.lock() {
+                        *guard = Some(SaveResultStatus::CreateError);
+                    }
+                    return;
+                }
+            }
+
             let status = match File::create(&path) {
                 Ok(mut file) => {
                     let filename = path
@@ -226,7 +235,7 @@ pub fn save_project_to_path(
                         .map(|n| n.to_string_lossy().to_string())
                         .unwrap_or_else(|| "".to_string());
                     if file.write_all(contents.as_bytes()).is_ok() {
-                        SaveResultStatus::Success(filename)
+                        SaveResultStatus::Success(path.clone())
                     } else {
                         SaveResultStatus::WriteError(filename)
                     }
@@ -238,6 +247,27 @@ pub fn save_project_to_path(
             }
         })
         .detach();
+}
+
+fn project_file_name(asset_name: &str) -> String {
+    let kebab = asset_name.to_kebab_case();
+    let stem: String = kebab
+        .chars()
+        .map(|c| match c {
+            'a'..='z' | '0'..='9' | '-' | '_' => c,
+            _ => '-',
+        })
+        .collect::<String>()
+        .trim_matches('-')
+        .to_string();
+
+    let stem = if stem.is_empty() {
+        "particle-system".to_string()
+    } else {
+        stem
+    };
+
+    format!("{stem}.ron")
 }
 
 fn on_save_project_event(
@@ -278,7 +308,7 @@ fn on_save_project_as_event(
     };
 
     let projects_dir = projects_dir();
-    let default_name = format!("{}.ron", asset.name.to_kebab_case());
+    let default_name = project_file_name(&asset.name);
     let asset_clone = asset.clone();
 
     let path_result = Arc::new(Mutex::new(None));
@@ -352,8 +382,11 @@ fn poll_save_result(result: Option<Res<SaveResult>>, mut commands: Commands) {
 
     if let Some(status) = status {
         match status {
-            SaveResultStatus::Success(filename) => {
-                commands.trigger(ToastEvent::success(format!("Saved \"{filename}\"")));
+            SaveResultStatus::Success(path) => {
+                commands.trigger(ToastEvent::success(format!(
+                    "Saved \"{}\"",
+                    simplify_path(&path)
+                )));
             }
             SaveResultStatus::SerializationError => {
                 commands.trigger(ToastEvent::error("Cannot save project with invalid data"));

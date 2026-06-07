@@ -127,8 +127,15 @@ impl EditorCache {
 }
 
 pub fn data_dir() -> PathBuf {
-    let home = env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    home.join(".sprinkles")
+    if let Some(exe_dir) = exe_dir() {
+        let portable_dir = exe_dir.join(".sprinkles");
+        if portable_dir.exists() {
+            return portable_dir;
+        }
+    }
+
+    let base = home_dir().unwrap_or_else(|| env::current_dir().unwrap_or_default());
+    base.join(".sprinkles")
 }
 
 pub fn projects_dir() -> PathBuf {
@@ -137,6 +144,12 @@ pub fn projects_dir() -> PathBuf {
 
 pub fn examples_dir() -> PathBuf {
     data_dir().join("examples")
+}
+
+pub fn exe_dir() -> Option<PathBuf> {
+    env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(|parent| parent.to_path_buf()))
 }
 
 pub fn is_example_path(path: &std::path::Path) -> bool {
@@ -167,19 +180,27 @@ fn editor_data_path() -> PathBuf {
 
 pub fn project_path(relative_path: &str) -> PathBuf {
     if relative_path.starts_with("~/") {
-        #[cfg(unix)]
-        {
-            std::env::var_os("HOME")
-                .map(|home| PathBuf::from(home).join(&relative_path[2..]))
-                .unwrap_or_else(|| PathBuf::from(relative_path))
-        }
-        #[cfg(not(unix))]
-        {
-            PathBuf::from(relative_path)
-        }
+        home_dir()
+            .map(|home| home.join(&relative_path[2..]))
+            .unwrap_or_else(|| PathBuf::from(relative_path))
     } else {
         PathBuf::from(relative_path)
     }
+}
+
+fn home_dir() -> Option<PathBuf> {
+    env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .or_else(|| {
+            let drive = env::var_os("HOMEDRIVE")?;
+            let path = env::var_os("HOMEPATH")?;
+            Some(PathBuf::from(format!(
+                "{}{}",
+                drive.to_string_lossy(),
+                path.to_string_lossy()
+            )))
+        })
 }
 
 pub fn load_editor_data() -> EditorData {
