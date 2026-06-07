@@ -211,27 +211,6 @@ pub fn prepare_particle_compute_bind_groups(
         .as_ref()
         .and_then(|ft| gpu_images.get(&ft.handle));
 
-    let mut collider_array = ColliderArray::default();
-    let collider_count = if let Some(ref colliders) = extracted_colliders {
-        for (i, collider) in colliders.colliders.iter().enumerate() {
-            if i >= MAX_COLLIDERS {
-                break;
-            }
-            collider_array.colliders[i] = *collider;
-        }
-        colliders.colliders.len().min(MAX_COLLIDERS) as u32
-    } else {
-        0
-    };
-
-    let colliders_buffer = render_device.create_buffer_with_data(
-        &bevy::render::render_resource::BufferInitDescriptor {
-            label: Some("colliders_buffer"),
-            contents: bytemuck::bytes_of(&collider_array),
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
-        },
-    );
-
     let mut emission_clear_list = Vec::new();
 
     for (entity, emitter_data) in &extracted_systems.emitters {
@@ -353,6 +332,30 @@ pub fn prepare_particle_compute_bind_groups(
         if let Some(buf) = dst_buffer {
             emission_clear_list.push(buf.clone());
         }
+
+        let mut collider_array = ColliderArray::default();
+        let collider_count = extracted_colliders
+            .as_ref()
+            .and_then(|colliders| {
+                colliders
+                    .colliders_by_system
+                    .get(&emitter_data.parent_system)
+            })
+            .map(|colliders| {
+                for (i, collider) in colliders.iter().take(MAX_COLLIDERS).enumerate() {
+                    collider_array.colliders[i] = *collider;
+                }
+                colliders.len().min(MAX_COLLIDERS) as u32
+            })
+            .unwrap_or(0);
+
+        let colliders_buffer = render_device.create_buffer_with_data(
+            &bevy::render::render_resource::BufferInitDescriptor {
+                label: Some("colliders_buffer"),
+                contents: bytemuck::bytes_of(&collider_array),
+                usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            },
+        );
 
         let step_bind_groups: Vec<BindGroup> = emitter_data
             .uniform_steps

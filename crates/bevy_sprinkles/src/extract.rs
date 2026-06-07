@@ -11,8 +11,8 @@ use crate::{
         SubEmitterMode,
     },
     runtime::{
-        EmitterEntity, EmitterRuntime, ParticleBufferHandle, ParticleSystemRuntime, Particles3d,
-        ParticlesCollider3D, SubEmitterBufferHandle, compute_phase, is_past_delay,
+        ColliderEntity, EmitterEntity, EmitterRuntime, ParticleBufferHandle, ParticleSystemRuntime,
+        Particles3d, ParticlesCollider3D, SubEmitterBufferHandle, compute_phase, is_past_delay,
     },
     textures::{CurveTextureCache, GradientTextureCache},
 };
@@ -227,7 +227,7 @@ pub struct EmitterUniforms {
 
 #[derive(Resource, Default)]
 pub struct ExtractedColliders {
-    pub colliders: Vec<ColliderUniform>,
+    pub colliders_by_system: std::collections::HashMap<Entity, Vec<ColliderUniform>>,
 }
 
 #[derive(Resource, Default)]
@@ -236,6 +236,7 @@ pub struct ExtractedParticleSystem {
 }
 
 pub struct ExtractedEmitterData {
+    pub parent_system: Entity,
     pub uniform_steps: Vec<EmitterUniforms>,
     pub particle_buffer_handle: Handle<ShaderStorageBuffer>,
     pub indices_buffer_handle: Handle<ShaderStorageBuffer>,
@@ -776,6 +777,7 @@ pub fn extract_particle_systems(
         extracted.emitters.push((
             entity,
             ExtractedEmitterData {
+                parent_system: emitter_entity.parent_system,
                 uniform_steps,
                 particle_buffer_handle: buffer_handle.particle_buffer.clone(),
                 indices_buffer_handle: buffer_handle.indices_buffer.clone(),
@@ -810,12 +812,20 @@ pub fn extract_particle_systems(
 
 pub fn extract_colliders(
     mut commands: Commands,
-    colliders_query: Extract<Query<(&GlobalTransform, &ParticlesCollider3D)>>,
+    colliders_query: Extract<Query<(&ColliderEntity, &GlobalTransform, &ParticlesCollider3D)>>,
 ) {
-    let mut colliders = Vec::new();
+    let mut colliders_by_system: std::collections::HashMap<Entity, Vec<ColliderUniform>> =
+        std::collections::HashMap::new();
 
-    for (global_transform, collider) in colliders_query.iter() {
+    for (collider_entity, global_transform, collider) in colliders_query.iter() {
         if !collider.enabled {
+            continue;
+        }
+
+        let colliders = colliders_by_system
+            .entry(collider_entity.parent_system)
+            .or_default();
+        if colliders.len() >= MAX_COLLIDERS {
             continue;
         }
 
@@ -835,11 +845,9 @@ pub fn extract_colliders(
             extents,
             collider_type,
         });
-
-        if colliders.len() >= MAX_COLLIDERS {
-            break;
-        }
     }
 
-    commands.insert_resource(ExtractedColliders { colliders });
+    commands.insert_resource(ExtractedColliders {
+        colliders_by_system,
+    });
 }
