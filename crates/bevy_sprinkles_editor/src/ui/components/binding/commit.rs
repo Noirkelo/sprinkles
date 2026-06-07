@@ -17,8 +17,9 @@ use crate::ui::widgets::variant_edit::{VariantComboBox, VariantEditConfig};
 use crate::viewport::{RespawnCollidersEvent, RespawnEmittersEvent};
 
 use super::{
-    BindingTarget, BoundTo, FieldBinding, FieldValue, get_inspected_data_mut,
-    mark_dirty_and_restart, parse_field_value, read_fixed_seed, resolve_binding_data_mut,
+    BindingTarget, BoundTo, FieldAccessor, FieldBinding, FieldValue, get_inspected_data_mut,
+    get_inspecting_emitter_mut, mark_dirty_and_restart, parse_field_value, read_fixed_seed,
+    resolve_binding_data_mut,
 };
 
 #[derive(SystemParam)]
@@ -262,9 +263,57 @@ pub(super) fn handle_color_commit(trigger: On<ColorPickerCommitEvent>, mut ctx: 
 }
 
 pub(super) fn handle_texture_commit(trigger: On<TextureEditCommitEvent>, mut ctx: CommitContext) {
+    let Some(binding) = ctx.resolve_binding(trigger.entity) else {
+        return;
+    };
+
+    if commit_material_texture_field(&mut ctx, &binding, trigger.value.clone()) {
+        return;
+    }
+
     ctx.commit_reflected(trigger.entity, |target| {
-        target.apply(&trigger.value);
+        if let Some(texture_ref) = target.try_downcast_mut::<Option<TextureRef>>() {
+            *texture_ref = trigger.value.clone();
+        } else {
+            target.apply(&trigger.value);
+        }
     });
+}
+
+fn commit_material_texture_field(
+    ctx: &mut CommitContext,
+    binding: &FieldBinding,
+    value: Option<TextureRef>,
+) -> bool {
+    let FieldAccessor::VariantField { path, field_name } = &binding.accessor else {
+        return false;
+    };
+    if path != "draw_pass.material" {
+        return false;
+    }
+
+    let Some((_, emitter)) = get_inspecting_emitter_mut(&ctx.editor_state, &mut ctx.assets) else {
+        return false;
+    };
+    let fixed_seed = read_fixed_seed(emitter);
+    let DrawPassMaterial::Standard(material) = &mut emitter.draw_pass.material else {
+        return false;
+    };
+
+    let target = match field_name.as_str() {
+        "base_color_texture" => &mut material.base_color_texture,
+        "emissive_texture" => &mut material.emissive_texture,
+        "metallic_roughness_texture" => &mut material.metallic_roughness_texture,
+        "normal_map_texture" => &mut material.normal_map_texture,
+        "occlusion_texture" => &mut material.occlusion_texture,
+        _ => return false,
+    };
+
+    if *target != value {
+        *target = value;
+        ctx.mark_change(binding, fixed_seed);
+    }
+    true
 }
 
 pub(super) fn handle_variant_change(

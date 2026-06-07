@@ -863,15 +863,24 @@ fn format_display_path(path: &str) -> String {
     truncate_path(path, MAX_DISPLAY_PATH_LEN)
 }
 
-// TODO: `/data/assets/src-backup/` would be wrongly classified
 fn classify_texture_path(path: &str) -> (TextureRef, Option<String>) {
-    if let Some(assets_pos) = path.find("/assets/") {
-        let before = &path[..assets_pos];
+    let normalized = path.replace('\\', "/");
+
+    if let Some(relative) = normalized.strip_prefix("assets/") {
+        return (
+            TextureRef::Asset(relative.to_string()),
+            Some("assets/".to_string()),
+        );
+    }
+
+    if let Some(assets_pos) = normalized.find("/assets/") {
+        let before = &normalized[..assets_pos];
         if !before.contains("/src/") {
-            let relative = &path[assets_pos + "/assets/".len()..];
-            let folder = path[..assets_pos + "/assets/".len()].to_string();
+            let relative = &normalized[assets_pos + "/assets/".len()..];
+            let folder = normalized[..assets_pos + "/assets/".len()].to_string();
             return (TextureRef::Asset(relative.to_string()), Some(folder));
         }
     }
+
     (TextureRef::Local(path.to_string()), None)
 }
